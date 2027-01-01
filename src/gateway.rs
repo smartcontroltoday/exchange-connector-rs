@@ -349,7 +349,7 @@ fn gap(reason: String) -> GatewayEvent {
 }
 
 fn query_error(error: &RestError) -> QueryError {
-    let reason = error.to_string();
+    let reason = error.reason();
     match error {
         RestError::Refused { status: 403 | 429, .. } => QueryError::Unavailable { reason },
         RestError::Refused { .. } | RestError::Limited(LimitError::Halted) => {
@@ -376,7 +376,7 @@ impl ExchangeGateway for BinanceGateway {
                 Ok(report)
             }
             Err(error) => {
-                let reason = error.to_string();
+                let reason = error.reason();
                 Err(match error {
                     RestError::NotSent(_) | RestError::Limited(_) => PlaceError::NotSent { reason },
                     RestError::Refused { .. } => PlaceError::Rejected { reason },
@@ -397,7 +397,7 @@ impl ExchangeGateway for BinanceGateway {
                     return Err(CancelError::Rejected { reason });
                 }
                 Err(error) => {
-                    let reason = format!("looking for the symbol: {error}");
+                    let reason = format!("looking for the symbol: {}", error.reason());
                     return Err(CancelError::NotSent { reason });
                 }
             },
@@ -408,7 +408,7 @@ impl ExchangeGateway for BinanceGateway {
                 Ok(report)
             }
             Err(error) => {
-                let reason = error.to_string();
+                let reason = error.reason();
                 Err(match error {
                     RestError::NotSent(_) | RestError::Limited(_) => {
                         CancelError::NotSent { reason }

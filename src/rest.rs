@@ -53,7 +53,7 @@ pub enum RestError {
     #[error("not sent: {0}")]
     Limited(#[from] LimitError),
     /// The venue refused the request and did not execute it.
-    #[error("refused: HTTP {status}, code {}: {message}", .code.unwrap_or(0))]
+    #[error("refused: {}", self.reason())]
     Refused {
         /// HTTP status.
         status: u16,
@@ -72,6 +72,20 @@ impl RestError {
         match self {
             RestError::Refused { code, .. } => *code,
             _ => None,
+        }
+    }
+
+    /// The text without the part that the gateway's own error types repeat.
+    pub(crate) fn reason(&self) -> String {
+        match self {
+            RestError::NotSent(reason) | RestError::Unknown(reason) => reason.clone(),
+            RestError::Limited(error) => error.to_string(),
+            RestError::Refused { status, code: Some(code), message } => {
+                format!("HTTP {status}, code {code}: {message}")
+            }
+            RestError::Refused { status, code: None, message } => {
+                format!("HTTP {status}: {message}")
+            }
         }
     }
 
@@ -277,7 +291,7 @@ impl RestClient {
     /// # Errors
     /// See [`RestError`]; only `Unknown` leaves it open whether the order exists.
     pub async fn place_order(&self, order: &NewOrder) -> Result<OrderReport, RestError> {
-        self.ensure_clock().await.map_err(|e| RestError::NotSent(e.to_string()))?;
+        self.ensure_clock().await.map_err(|e| RestError::NotSent(e.reason()))?;
         let side = match order.side {
             Side::Buy => "BUY",
             Side::Sell => "SELL",
@@ -328,7 +342,7 @@ impl RestClient {
         symbol: &Symbol,
         id: &ClientOrderId,
     ) -> Result<OrderReport, RestError> {
-        self.ensure_clock().await.map_err(|e| RestError::NotSent(e.to_string()))?;
+        self.ensure_clock().await.map_err(|e| RestError::NotSent(e.reason()))?;
         let params = vec![("symbol", symbol.to_string()), OrderRef::Client(id).param()];
         let call = Call {
             method: Method::DELETE,
@@ -545,7 +559,10 @@ pub(crate) fn chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {
-        text = format!("{text}: {cause}");
+        let cause_text = cause.to_string();
+        if !text.ends_with(&cause_text) {
+            text = format!("{text}: {cause_text}");
+        }
         source = cause.source();
     }
     text

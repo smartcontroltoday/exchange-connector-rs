@@ -58,7 +58,8 @@ impl OrderTracker {
         }
     }
 
-    /// Returns whether the report says something new.
+    /// Applies a report from a request, for example the answer to `place`. Returns whether it
+    /// says something new.
     pub fn apply_report(&mut self, report: OrderReport) -> bool {
         if let Some(known) = self.orders.get(&report.client_order_id) {
             // A final state and a filled quantity never go back, whatever arrives late.
@@ -89,13 +90,21 @@ impl OrderTracker {
         self.orders.get(id)
     }
 
+    /// The known fills of an order, in no particular order.
+    pub fn fills<'a>(&'a self, id: &'a ClientOrderId) -> impl Iterator<Item = &'a Fill> + 'a {
+        self.fills.values().filter(move |fill| fill.client_order_id == *id)
+    }
+
     /// Sum of the known fills of an order.
     #[must_use]
     pub fn booked_quantity(&self, id: &ClientOrderId) -> Decimal {
-        self.fills.values().filter(|f| f.client_order_id == *id).map(|f| f.quantity).sum()
+        self.fills(id).map(|fill| fill.quantity).sum()
     }
 
     /// Asks the venue for every order that was live, for all open orders and for the trades.
+    ///
+    /// An order that was placed and finished while no events arrived shows up only through its
+    /// fills, unless the answer to `place` was given to [`apply_report`](Self::apply_report).
     ///
     /// # Errors
     /// Fails if a request fails; the tracker then stays stale and the call can be repeated.
