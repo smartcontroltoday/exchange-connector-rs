@@ -5,6 +5,7 @@ mod common;
 use std::{
     io,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use common::{buy, client, connect, endpoints, symbol};
@@ -40,7 +41,8 @@ async fn websocket_redirects_are_not_followed() {
 
     let feed = BookFeed::start(client(&venue), symbol("BTCUSDT"), BookConfig::default());
     let mut state = feed.watch();
-    state.wait_for(|s| matches!(s, BookState::Syncing(why) if why.contains("302"))).await.unwrap();
+    let refused = state.wait_for(|s| matches!(s, BookState::Syncing(why) if why.contains("302")));
+    tokio::time::timeout(Duration::from_secs(5), refused).await.unwrap().unwrap();
     assert_eq!((other.subscriptions(), other.depth_listeners("BTCUSDT")), (0, 0));
     assert_eq!(other.request_count(), 0);
 }
